@@ -1,20 +1,21 @@
-const tg = window.Telegram.WebApp;
-tg.ready();
-tg.expand();
+const SAVE_KEY = 'adminSimSave';
+const REGEN_MS = 10000; // ТЕСТ: 10 сек. Для настоящей игры поставь 9000000 (2.5 часа)
 
-// Состояние игры
-let gameState = {
-    subs: 0,
-    money: 0,
-    energy: 10,
-    maxEnergy: 10,
-    lvl: 1,
-    theme: '',
-    activeReactions: ['👍', '❤️'], // Доступные реакции
-    ownedReactions: ['👍', '❤️'],
-    lastEnergyTime: Date.now(),
-    lastPostText: 'Тут будет пост...'
-};
+// Защита: если Telegram-скрипт не загрузился, игра всё равно работает в браузере
+const tg = window.Telegram?.WebApp;
+try { tg?.ready(); tg?.expand(); } catch (e) {}
+
+function haptic(kind) {
+    try {
+        if (!tg?.HapticFeedback) return;
+        if (kind === 'success' || kind === 'error') tg.HapticFeedback.notificationOccurred(kind);
+        else tg.HapticFeedback.impactOccurred(kind || 'light');
+    } catch (e) {}
+}
+
+const rnd = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const $ = id => document.getElementById(id);
 
 // Конфигурация
 const contentDB = {
@@ -43,218 +44,241 @@ const chatData = {
     friend: { name: "Кент", history: [{ text: "Здарова", type: "in" }], replies: ["Го пивас?", "Ты че, ботанишь?"] }
 };
 
+let gameState = null;
 let currentChat = '';
+let lastReactionAt = 0;
 
-// Загрузка игры
-window.onload = () => {
-    loadGame();
-    setInterval(updateEnergyRegen, 1000); // Проверка энергии каждую секунду
-    setInterval(saveGame, 5000); // Автосохранение
-};
+function freshState(theme) {
+    return {
+        theme,
+        subs: rnd(10, 60),
+        money: 50,
+        energy: 10,
+        maxEnergy: 10,
+        lvl: 1,
+        ownedReactions: ['👍', '❤️'],
+        lastEnergyTime: Date.now(),
+        lastPostText: 'Тут будет пост...'
+    };
+}
+
+// ---------- Старт и экраны ----------
 
 function startGame(theme) {
-    gameState.theme = theme;
-    gameState.subs = Math.floor(Math.random() * 50) + 10;
-    gameState.money = 50;
-    gameState.energy = 10;
-    gameState.lastEnergyTime = Date.now();
-    
-    document.getElementById('channel-name').innerText = namesDB[theme];
-    document.getElementById('setup-screen').classList.remove('active');
-    document.getElementById('game-screen').classList.add('active');
-    
+    gameState = freshState(theme);
+    showGame();
     updateUI();
-    renderShop();
-    renderReactions();
-    logEvent("Добро пожаловать! Твой путь начинается.", "#64b5f6");
+    logEvent('Добро пожаловать! Твой путь начинается.', '#64b5f6');
+    saveGame();
+}
+
+function showGame() {
+    $('channel-name').innerText = namesDB[gameState.theme];
+    $('post-text').innerText = gameState.lastPostText;
+    $('setup-screen').classList.remove('active');
+    $('game-screen').classList.add('active');
+    switchApp('channel');
+}
+
+function switchApp(appName) {
+    document.querySelectorAll('.app-screen').forEach(el => el.classList.remove('active'));
+    $(`app-${appName}`).classList.add('active');
 }
 
 function updateUI() {
-    document.getElementById('subs-count').innerText = Math.floor(gameState.subs);
-    document.getElementById('money-count').innerText = Math.floor(gameState.money);
-    document.getElementById('energy-count').innerText = gameState.energy;
-    document.getElementById('energy-max').innerText = gameState.maxEnergy;
-    document.getElementById('channel-lvl').innerText = gameState.lvl;
-    
-    // Прогресс до след уровня
-    let nextLvlSubs = lvlThresholds[gameState.lvl] || 999999;
-    let prevLvlSubs = lvlThresholds[gameState.lvl - 1] || 0;
-    let progress = Math.max(0, nextLvlSubs - gameState.subs);
-    document.getElementById('lvl-progress').innerText = progress > 0 ? Math.floor(progress) : "МАКС";
+    const subs = Math.floor(gameState.subs);
+    $('subs-count').innerText = subs;
+    $('money-count').innerText = Math.floor(gameState.money);
+    $('energy-count').innerText = gameState.energy;
+    $('energy-max').innerText = gameState.maxEnergy;
+    $('channel-lvl').innerText = gameState.lvl;
 
-    // Обновляем доступные реакции в магазине
+    const next = lvlThresholds[gameState.lvl];
+    $('lvl-progress').innerText = next ? Math.max(0, next - subs) : 'МАКС';
+
     renderShop();
     renderReactions();
 }
 
+// ---------- Уровни и энергия ----------
+
 function checkLevelUp() {
-    let nextLvlSubs = lvlThresholds[gameState.lvl];
-    if (nextLvlSubs && gameState.subs >= nextLvlSubs) {
+    // while, чтобы не терять уровни при большом скачке подписчиков
+    while (lvlThresholds[gameState.lvl] && gameState.subs >= lvlThresholds[gameState.lvl]) {
         gameState.lvl++;
-        gameState.maxEnergy += 2; // Увеличиваем макс. энергию
+        gameState.maxEnergy += 2;
         gameState.energy = gameState.maxEnergy;
-        logEvent(`🎉 УРОВЕНЬ ${gameState.lvl}! Макс энергия +2.`, "#ffeb3b");
-        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+        logEvent(`🎉 УРОВЕНЬ ${gameState.lvl}! Макс энергия +2`, '#ffeb3b');
+        haptic('success');
     }
 }
 
-// Энергия
 function updateEnergyRegen() {
-    // 1 энергия восстанавливается каждые 2.5 часа (9000 секунд). Для теста сделаем 10 секунд!
-    // В реальной игре поменяй 10000 на 9000000
-    const regenRate = 10000; // 10 секунд для теста
+    if (!gameState?.theme) return;
     const now = Date.now();
-    const timePassed = now - gameState.lastEnergyTime;
-    
-    if (gameState.energy < gameState.maxEnergy) {
-        if (timePassed >= regenRate) {
-            const gained = Math.floor(timePassed / regenRate);
-            gameState.energy = Math.min(gameState.maxEnergy, gameState.energy + gained);
-            gameState.lastEnergyTime = now - (timePassed % regenRate);
-            updateUI();
-        }
-    } else {
-        gameState.lastEnergyTime = now;
-    }
-}
 
-function doAction(type) {
-    let cost = (type === 'post') ? 1 : (type === 'ad' ? 3 : 0);
-    
-    if (gameState.energy < cost) {
-        logEvent("Не хватает энергии! Жди восстановления.", "#ff5252");
+    if (gameState.energy >= gameState.maxEnergy) {
+        gameState.lastEnergyTime = now;
         return;
     }
 
-    let changeSubs = 0, changeMoney = 0, msg = "", color = "#fff";
+    const passed = now - gameState.lastEnergyTime;
+    if (passed >= REGEN_MS) {
+        const gained = Math.floor(passed / REGEN_MS);
+        gameState.energy = Math.min(gameState.maxEnergy, gameState.energy + gained);
+        gameState.lastEnergyTime = gameState.energy >= gameState.maxEnergy
+            ? now
+            : gameState.lastEnergyTime + gained * REGEN_MS;
+        updateUI();
+    }
+}
+
+function spend(cost) {
+    if (gameState.energy < cost) {
+        logEvent('Не хватает энергии! Подожди восстановления.', '#ff5252');
+        haptic('error');
+        return false;
+    }
+    gameState.energy -= cost;
+    return true;
+}
+
+// ---------- Действия канала ----------
+
+function doAction(type) {
+    if (!gameState?.theme) return;
 
     if (type === 'post') {
-        gameState.energy -= 1;
-        changeSubs = Math.floor(Math.random() * 15) + 5;
-        changeMoney = Math.floor(Math.random() * 5);
-        msg = `Пост опубликован! +${changeSubs} подписчиков.`; color = "#64b5f6";
-        gameState.lastPostText = getRandomPost();
+        if (!spend(1)) return;
+        const gain = rnd(5, 15) + gameState.lvl * 2;
+        const earned = rnd(0, 5);
+        gameState.subs += gain;
+        gameState.money += earned;
+        gameState.lastPostText = pick(contentDB[gameState.theme]);
+        $('post-text').innerText = gameState.lastPostText;
+        logEvent(`Пост опубликован! +${gain} подписчиков${earned ? `, +${earned}$` : ''}.`, '#64b5f6');
+        haptic('light');
     } else if (type === 'ad') {
-        if (gameState.subs < 20) { logEvent("Мало подписчиков для рекламы!", "#ff5252"); return; }
-        gameState.energy -= 3;
-        changeSubs = -(Math.floor(Math.random() * 15) + 5);
-        changeMoney = Math.floor(Math.random() * 30) + 20;
-        msg = `Реклама продана! +${changeMoney}$, но -${Math.abs(changeSubs)} подписчиков.`; color = "#ffc107";
+        if (gameState.subs < 20) {
+            logEvent('Мало подписчиков для рекламы (нужно 20+).', '#ff5252');
+            haptic('error');
+            return;
+        }
+        if (!spend(3)) return;
+        const lost = rnd(5, 15);
+        const earned = rnd(20, 50);
+        gameState.subs = Math.max(0, gameState.subs - lost);
+        gameState.money += earned;
+        logEvent(`Реклама продана! +${earned}$, но −${lost} подписчиков.`, '#ffc107');
+        haptic('medium');
     }
 
-    gameState.subs += changeSubs;
-    gameState.money += changeMoney;
-    
-    document.getElementById('post-text').innerText = gameState.lastPostText;
-    logEvent(msg, color);
-    
     checkLevelUp();
     updateUI();
     saveGame();
 }
 
-function getRandomPost() {
-    const arr = contentDB[gameState.theme];
-    return arr[Math.floor(Math.random() * arr.length)];
-}
+// ---------- Реакции ----------
 
-// Реакции
 function renderReactions() {
-    const container = document.getElementById('reactions-container');
-    container.innerHTML = '';
-    
-    // Показываем только купленные реакции
+    const box = $('reactions-container');
+    box.innerHTML = '';
     gameState.ownedReactions.forEach(emoji => {
-        const btn = document.createElement('button');
-        btn.className = 'reaction-btn';
-        btn.innerText = emoji;
-        btn.onclick = () => {
-            logEvent(`Ты поставил реакцию ${emoji}`, "#888");
-            if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+        const b = document.createElement('button');
+        b.className = 'reaction-btn';
+        b.textContent = emoji;
+        b.onclick = () => {
+            // Реакции дают +1 подписчика, но не чаще раза в 0.8 сек (защита от спама)
+            const now = Date.now();
+            if (now - lastReactionAt < 800) return;
+            lastReactionAt = now;
+            gameState.subs += 1;
+            checkLevelUp();
+            updateUI();
+            saveGame();
+            haptic('light');
         };
-        container.appendChild(btn);
+        box.appendChild(b);
     });
 }
 
-// Магазин
+// ---------- Магазин ----------
+
 function renderShop() {
-    const container = document.getElementById('shop-items');
-    container.innerHTML = '';
-    
-    allReactions.forEach(r => {
-        if (r.lvlReq > gameState.lvl) return; // Скрываем, если лвл не дорос
-        
-        const isOwned = gameState.ownedReactions.includes(r.emoji);
-        
-        const div = document.createElement('div');
-        div.className = 'shop-item';
-        div.innerHTML = `
-            <div class="shop-item-info">
-                <div class="shop-item-name">${r.emoji} Реакция</div>
-                <div class="shop-item-price">${isOwned ? 'Куплено' : r.price + '$'}</div>
-            </div>
-            <button class="buy-btn" onclick="buyReaction('${r.emoji}', ${r.price})" ${isOwned ? 'disabled' : ''}>
-                ${isOwned ? '✅' : 'Купить'}
-            </button>
-        `;
-        container.appendChild(div);
-    });
+    const box = $('shop-items');
+    box.innerHTML = '';
+    allReactions
+        .filter(r => r.lvlReq <= gameState.lvl)
+        .forEach(r => {
+            const owned = gameState.ownedReactions.includes(r.emoji);
+            const row = document.createElement('div');
+            row.className = 'shop-item';
+            row.innerHTML = `
+                <div class="shop-item-info">
+                    <div class="shop-item-name">${r.emoji} Реакция</div>
+                    <div class="shop-item-price">${owned ? 'Куплено' : r.price + '$'}</div>
+                </div>`;
+            const btn = document.createElement('button');
+            btn.className = 'buy-btn';
+            btn.disabled = owned;
+            btn.textContent = owned ? '✅' : 'Купить';
+            btn.onclick = () => buyReaction(r.emoji, r.price);
+            row.appendChild(btn);
+            box.appendChild(row);
+        });
 }
 
 function buyReaction(emoji, price) {
-    if (gameState.money >= price) {
-        gameState.money -= price;
-        gameState.ownedReactions.push(emoji);
-        logEvent(`Куплена реакция ${emoji}!`, "#81c784");
-        if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
-        updateUI();
-        saveGame();
-    } else {
-        logEvent("Не хватает денег!", "#ff5252");
+    if (gameState.ownedReactions.includes(emoji)) return;
+    if (gameState.money < price) {
+        logEvent('Не хватает денег!', '#ff5252');
+        haptic('error');
+        return;
     }
+    gameState.money -= price;
+    gameState.ownedReactions.push(emoji);
+    logEvent(`Куплена реакция ${emoji}!`, '#81c784');
+    haptic('success');
+    updateUI();
+    saveGame();
 }
 
-// ЧАТЫ
-function switchApp(appName) {
-    document.querySelectorAll('.app-screen').forEach(el => el.classList.remove('active'));
-    document.getElementById(`app-${appName}`).classList.add('active');
-}
+// ---------- Чаты ----------
 
 function openChat(chatId) {
     currentChat = chatId;
-    document.getElementById('dialog-name').innerText = chatData[chatId].name;
-    const container = document.getElementById('chat-messages');
-    container.innerHTML = '';
-    
+    $('dialog-name').innerText = chatData[chatId].name;
+    $('chat-messages').innerHTML = '';
     chatData[chatId].history.forEach(m => addMessageToUI(m.text, m.type));
     switchApp('dialog');
 }
 
 function addMessageToUI(text, type) {
-    const container = document.getElementById('chat-messages');
-    const msgDiv = document.createElement('div');
-    msgDiv.className = `message ${type === 'in' ? 'msg-in' : 'msg-out'}`;
-    msgDiv.innerText = text;
-    container.appendChild(msgDiv);
-    container.scrollTop = container.scrollHeight;
+    const box = $('chat-messages');
+    const div = document.createElement('div');
+    div.className = `message ${type === 'in' ? 'msg-in' : 'msg-out'}`;
+    div.innerText = text;
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
 }
 
 function sendMessage() {
-    const input = document.getElementById('chat-input');
+    const input = $('chat-input');
     const text = input.value.trim();
-    if (!text) return;
+    if (!text || !currentChat) return;
 
+    const chatId = currentChat; // Фиксируем чат: ответ придёт именно сюда
+    chatData[chatId].history.push({ text, type: 'out' });
     addMessageToUI(text, 'out');
-    chatData[currentChat].history.push({ text, type: 'out' });
     input.value = '';
 
     setTimeout(() => {
-        const replies = chatData[currentChat].replies;
-        const replyText = replies[Math.floor(Math.random() * replies.length)];
-        addMessageToUI(replyText, 'in');
-        chatData[currentChat].history.push({ text: replyText, type: 'in' });
-        document.getElementById(`msg-${currentChat}`).innerText = replyText;
-        if (tg.HapticFeedback) tg.HapticFeedback.impactOccurred('light');
+        const reply = pick(chatData[chatId].replies);
+        chatData[chatId].history.push({ text: reply, type: 'in' });
+        const preview = $(`msg-${chatId}`);
+        if (preview) preview.innerText = reply;
+        if (currentChat === chatId) addMessageToUI(reply, 'in');
+        haptic('light');
     }, 1500);
 }
 
@@ -262,39 +286,69 @@ function handleEnter(e) {
     if (e.key === 'Enter') sendMessage();
 }
 
-// СИСТЕМА СОХРАНЕНИЯ
+// ---------- Сохранение ----------
+
 function saveGame() {
-    if (gameState.theme) {
-        localStorage.setItem('adminSimSave', JSON.stringify(gameState));
-    }
+    if (!gameState?.theme) return;
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(gameState)); } catch (e) {}
 }
 
 function loadGame() {
-    const saved = localStorage.getItem('adminSimSave');
-    if (saved) {
-        try {
-            gameState = JSON.parse(saved);
-            // Восстанавливаем регенерацию энергии при заходе
-            updateEnergyRegen(); 
-            
-            if (gameState.theme) {
-                document.getElementById('channel-name').innerText = namesDB[gameState.theme];
-                document.getElementById('setup-screen').classList.remove('active');
-                document.getElementById('game-screen').classList.add('active');
-                updateUI();
-                logEvent("Прогресс загружен!", "#81c784");
-            }
-        } catch (e) {
-            console.error("Ошибка загрузки", e);
-        }
-    }
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) {}
+    if (!saved?.theme) return;
+
+    // Объединяем с дефолтами, чтобы старые сохранения не ломались
+    gameState = { ...freshState(saved.theme), ...saved };
+    showGame();
+    updateEnergyRegen();
+    updateUI();
+    logEvent('С возвращением! Прогресс загружен.', '#81c784');
 }
 
-function logEvent(text, color) {
-    const logEl = document.getElementById('event-log');
-    logEl.innerText = text;
-    logEl.style.color = color;
-    logEl.style.opacity = 1;
-    clearTimeout(window.logTimeout);
-    window.logTimeout = setTimeout(() => { logEl.style.opacity = 0.5; }, 3000);
+function askConfirm(text, cb) {
+    try {
+        if (tg?.showConfirm) {
+            tg.showConfirm(text, ok => { if (ok) cb(); });
+            return;
+        }
+    } catch (e) {}
+    if (window.confirm(text)) cb();
 }
+
+function resetGame() {
+    try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
+    location.reload();
+}
+
+function addResetButton() {
+    const hdr = document.querySelector('#app-channel .tg-header');
+    if (!hdr || $('reset-btn')) return;
+    const b = document.createElement('button');
+    b.id = 'reset-btn';
+    b.className = 'icon-btn';
+    b.title = 'Начать заново';
+    b.textContent = '♻️';
+    b.onclick = () => askConfirm('Начать игру заново? Прогресс сотрётся.', resetGame);
+    hdr.insertBefore(b, hdr.lastElementChild); // перед кнопкой чатов
+}
+
+// ---------- Лог событий ----------
+
+function logEvent(text, color) {
+    const el = $('event-log');
+    el.innerText = text;
+    el.style.color = color;
+    el.style.opacity = 1;
+    clearTimeout(window.logTimeout);
+    window.logTimeout = setTimeout(() => { el.style.opacity = 0.5; }, 3000);
+}
+
+// ---------- Запуск ----------
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadGame();
+    addResetButton();
+    setInterval(updateEnergyRegen, 1000);
+    setInterval(saveGame, 5000);
+});

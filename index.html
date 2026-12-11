@@ -3,43 +3,63 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Симулятор Админа</title>
-    <!-- Подключаем скрипт Телеграма (обязательно) -->
+    <title>Симулятор Админа TG</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
     <!-- Экран выбора тематики -->
     <div id="setup-screen" class="screen active">
-        <h1>Выбери тематику канала</h1>
-        <p>От этого зависит твой стартовый контент и аудитория.</p>
+        <h1>Выбери тематику</h1>
+        <p>Каждый канал имеет свою аудиторию и риски.</p>
         <div class="theme-grid">
-            <button class="theme-btn" onclick="startGame('memes')">🤣 Мемы</button>
-            <button class="theme-btn" onclick="startGame('tech')">💻 Техно/IT</button>
-            <button class="theme-btn" onclick="startGame('gossip')">💅 Сплетни/Шоу-биз</button>
-            <button class="theme-btn" onclick="startGame('crypto')">📈 Крипта</button>
+            <button class="theme-btn" onclick="startGame('memes')">🤣 Мемы<br><small>Высокий рост, низкий доход</small></button>
+            <button class="theme-btn" onclick="startGame('tech')">💻 IT<br><small>Стабильный рост, средний доход</small></button>
+            <button class="theme-btn" onclick="startGame('gossip')">💅 Сплетни<br><small>Риск бана, огромный доход</small></button>
+            <button class="theme-btn" onclick="startGame('crypto')">📈 Крипта<br><small>Высокий доход, риск скама</small></button>
         </div>
     </div>
 
-    <!-- Игровой экран (Вид от первого лица) -->
+    <!-- Игровой экран -->
     <div id="game-screen" class="screen">
+        <!-- Верхняя панель (Вид от первого лица) -->
+        <div class="hud">
+            <div class="hud-item">👥 <span id="subs-count">0</span></div>
+            <div class="hud-item">💰 <span id="money-count">0</span>$</div>
+        </div>
+
+        <!-- Рука с телефоном -->
         <div class="pov-view">
-            <!-- Рука с телефоном (рисуем через CSS) -->
             <div class="hand">
                 <div class="phone-mockup">
-                    <div class="phone-screen" id="phone-content">
-                        <!-- Тут будет меняться инфа -->
-                        <div class="stats">
-                            <span id="subs-count">0</span> подписчиков
+                    <div class="phone-screen">
+                        <div class="channel-header">
+                            <span id="channel-name">Мой Канал</span>
+                            <span id="channel-badge">📈</span>
                         </div>
                         <div class="post-preview" id="post-text">
-                            Тут будет твой пост...
+                            Ожидание поста...
                         </div>
-                        <button id="post-btn" class="action-btn" onclick="publishPost()">Опубликовать</button>
                     </div>
                 </div>
             </div>
         </div>
+
+        <!-- Кнопки действий -->
+        <div class="actions-panel">
+            <button class="action-btn post-btn" onclick="doAction('post')">
+                📝 Обычный пост<br><small>+ Подписчики</small>
+            </button>
+            <button class="action-btn ad-btn" onclick="doAction('ad')">
+                💰 Реклама<br><small>+ Деньги, - Подписчики</small>
+            </button>
+            <button class="action-btn boost-btn" onclick="doAction('boost')">
+                🚀 Продвижение<br><small>- Деньги, + Подписчики</small>
+            </button>
+        </div>
+        
+        <!-- Лог событий -->
+        <div id="event-log" class="event-log"></div>
     </div>
 
     <script src="app.js"></script>

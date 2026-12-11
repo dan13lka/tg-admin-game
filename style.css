@@ -100,3 +100,4 @@ body { background: #000; color: white; height: 100vh; overflow: hidden; display:
 .chat-input-area button { background: #64b5f6; border: none; color: white; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; }
 
 .event-log { height: 40px; text-align: center; font-size: 13px; color: #aaa; display: flex; align-items: center; justify-content: center; transition: opacity 0.3s; }
+.action-btn:disabled, .buy-btn:disabled { opacity: .4; }

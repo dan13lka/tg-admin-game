@@ -1,0 +1,44 @@
+* { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+body { background: #1a1a1a; color: white; height: 100vh; overflow: hidden; }
+
+.screen { display: none; height: 100vh; flex-direction: column; padding: 20px; }
+.screen.active { display: flex; }
+
+/* Экран выбора */
+#setup-screen { justify-content: center; align-items: center; text-align: center; }
+.theme-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 30px; width: 100%; max-width: 400px; }
+.theme-btn { padding: 20px; font-size: 16px; background: #2c2c2c; border: 2px solid #4a86ff; color: white; border-radius: 12px; cursor: pointer; }
+.theme-btn:active { background: #4a86ff; }
+
+/* Игровой экран (Вид от первого лица) */
+.pov-view { flex: 1; display: flex; align-items: flex-end; justify-content: center; position: relative; background: linear-gradient(to top, #333, #000); }
+.hand {
+    width: 300px; height: 400px;
+    background: #d4a373; /* Цвет кожи */
+    border-radius: 50% 50% 0 0;
+    position: relative;
+    transform: rotate(-10deg) translateY(50px);
+    box-shadow: inset -20px -20px 40px rgba(0,0,0,0.3);
+}
+.phone-mockup {
+    width: 260px; height: 500px;
+    background: #000;
+    border-radius: 30px;
+    position: absolute;
+    top: -200px; left: 20px;
+    border: 5px solid #444;
+    padding: 15px 10px;
+    transform: rotate(5deg);
+}
+.phone-screen {
+    background: #17212b;
+    width: 100%; height: 100%;
+    border-radius: 20px;
+    padding: 15px;
+    display: flex; flex-direction: column;
+    justify-content: space-between;
+}
+.stats { color: #64b5f6; font-weight: bold; font-size: 18px; text-align: center; }
+.post-preview { background: #242f3d; padding: 15px; border-radius: 10px; font-size: 14px; line-height: 1.4; min-height: 150px; }
+.action-btn { background: #4a86ff; color: white; border: none; padding: 15px; border-radius: 10px; font-weight: bold; font-size: 16px; cursor: pointer; width: 100%; }
+.action-btn:active { background: #3a6fcc; }

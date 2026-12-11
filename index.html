@@ -8,57 +8,131 @@
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <!-- Экран выбора тематики -->
+    <!-- Экран выбора -->
     <div id="setup-screen" class="screen active">
-        <h1>Выбери тематику</h1>
-        <p>Каждый канал имеет свою аудиторию и риски.</p>
+        <h1>Симулятор Админа</h1>
+        <p>Твой путь от нуля до бана.</p>
         <div class="theme-grid">
-            <button class="theme-btn" onclick="startGame('memes')">🤣 Мемы<br><small>Высокий рост, низкий доход</small></button>
-            <button class="theme-btn" onclick="startGame('tech')">💻 IT<br><small>Стабильный рост, средний доход</small></button>
-            <button class="theme-btn" onclick="startGame('gossip')">💅 Сплетни<br><small>Риск бана, огромный доход</small></button>
-            <button class="theme-btn" onclick="startGame('crypto')">📈 Крипта<br><small>Высокий доход, риск скама</small></button>
+            <button class="theme-btn" onclick="startGame('memes')">🤣 Мемы</button>
+            <button class="theme-btn" onclick="startGame('tech')">💻 IT</button>
+            <button class="theme-btn" onclick="startGame('gossip')">💅 Сплетни</button>
+            <button class="theme-btn" onclick="startGame('crypto')">📈 Крипта</button>
         </div>
     </div>
 
     <!-- Игровой экран -->
     <div id="game-screen" class="screen">
-        <!-- Верхняя панель (Вид от первого лица) -->
+        
+        <!-- Верхний HUD -->
         <div class="hud">
-            <div class="hud-item">👥 <span id="subs-count">0</span></div>
-            <div class="hud-item">💰 <span id="money-count">0</span>$</div>
+            <div class="hud-item" id="hud-subs">👥 <span id="subs-count">0</span></div>
+            <div class="hud-item" id="hud-money">💰 <span id="money-count">0</span>$</div>
+            <div class="hud-item" id="hud-energy">⚡ <span id="energy-count">0</span>/<span id="energy-max">10</span></div>
         </div>
 
         <!-- Рука с телефоном -->
         <div class="pov-view">
             <div class="hand">
+                <div class="finger f1"></div>
+                <div class="finger f2"></div>
+                <div class="finger f3"></div>
+                <div class="finger f4"></div>
+                
                 <div class="phone-mockup">
+                    <div class="cracked-glass"></div>
+                    
                     <div class="phone-screen">
-                        <div class="channel-header">
-                            <span id="channel-name">Мой Канал</span>
-                            <span id="channel-badge">📈</span>
+                        <!-- Экран канала -->
+                        <div id="app-channel" class="app-screen active">
+                            <div class="tg-header">
+                                <span id="channel-name">Канал</span>
+                                <span class="lvl-badge">LVL <span id="channel-lvl">1</span></span>
+                                <button class="icon-btn" onclick="switchApp('chats')">💬</button>
+                            </div>
+                            
+                            <div class="channel-stats">
+                                <div>До след. уровня: <span id="lvl-progress">0</span> подписчиков</div>
+                            </div>
+
+                            <div class="post-preview" id="post-text">
+                                Тут будет пост...
+                            </div>
+
+                            <!-- Реакции, которые можно ставить -->
+                            <div class="reactions-area" id="reactions-container">
+                                <!-- Генерируется через JS -->
+                            </div>
+
+                            <div class="actions-panel">
+                                <button class="action-btn post-btn" onclick="doAction('post')">📝 Пост (-1⚡)</button>
+                                <button class="action-btn ad-btn" onclick="doAction('ad')">💰 Реклама (-3⚡)</button>
+                                <button class="action-btn shop-btn" onclick="switchApp('shop')">🛒 Магазин</button>
+                            </div>
                         </div>
-                        <div class="post-preview" id="post-text">
-                            Ожидание поста...
+
+                        <!-- Экран чатов -->
+                        <div id="app-chats" class="app-screen">
+                            <div class="tg-header">
+                                <button class="icon-btn" onclick="switchApp('channel')">🔙</button>
+                                <span>Чаты</span>
+                                <span style="width: 30px;"></span>
+                            </div>
+                            <div class="chat-list">
+                                <div class="chat-item" onclick="openChat('mom')">
+                                    <div class="avatar" style="background: #ff8a65;">👩</div>
+                                    <div class="chat-info">
+                                        <div class="chat-name">Мама</div>
+                                        <div class="chat-msg" id="msg-mom">Где ты?</div>
+                                    </div>
+                                </div>
+                                <div class="chat-item" onclick="openChat('ex')">
+                                    <div class="avatar" style="background: #ba68c8;">💔</div>
+                                    <div class="chat-info">
+                                        <div class="chat-name">Бывшая</div>
+                                        <div class="chat-msg" id="msg-ex">Ты изменился...</div>
+                                    </div>
+                                </div>
+                                <div class="chat-item" onclick="openChat('friend')">
+                                    <div class="avatar" style="background: #4db6ac;">🍻</div>
+                                    <div class="chat-info">
+                                        <div class="chat-name">Кент</div>
+                                        <div class="chat-msg" id="msg-friend">Го тусить?</div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
+
+                        <!-- Экран магазина -->
+                        <div id="app-shop" class="app-screen">
+                            <div class="tg-header">
+                                <button class="icon-btn" onclick="switchApp('channel')">🔙</button>
+                                <span>Магазин</span>
+                                <span style="width: 30px;"></span>
+                            </div>
+                            <div class="shop-list" id="shop-items">
+                                <!-- Генерируется через JS -->
+                            </div>
+                        </div>
+
+                        <!-- Экран диалога -->
+                        <div id="app-dialog" class="app-screen">
+                            <div class="tg-header">
+                                <button class="icon-btn" onclick="switchApp('chats')">🔙</button>
+                                <span id="dialog-name">Чат</span>
+                                <span style="width: 30px;"></span>
+                            </div>
+                            <div class="chat-messages" id="chat-messages"></div>
+                            <div class="chat-input-area">
+                                <input type="text" id="chat-input" placeholder="Сообщение..." onkeypress="handleEnter(event)">
+                                <button onclick="sendMessage()">➤</button>
+                            </div>
+                        </div>
+
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Кнопки действий -->
-        <div class="actions-panel">
-            <button class="action-btn post-btn" onclick="doAction('post')">
-                📝 Обычный пост<br><small>+ Подписчики</small>
-            </button>
-            <button class="action-btn ad-btn" onclick="doAction('ad')">
-                💰 Реклама<br><small>+ Деньги, - Подписчики</small>
-            </button>
-            <button class="action-btn boost-btn" onclick="doAction('boost')">
-                🚀 Продвижение<br><small>- Деньги, + Подписчики</small>
-            </button>
-        </div>
-        
-        <!-- Лог событий -->
         <div id="event-log" class="event-log"></div>
     </div>
 
